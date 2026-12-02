@@ -1,7 +1,9 @@
 package com.aho.streambrowser.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StreamItemTest {
@@ -37,5 +39,17 @@ class StreamItemTest {
         assertEquals(
             StreamType.HLS,
             StreamItem.detectType("https://cdn.example.com/media/segment_1.ts"))
+    }
+
+    @Test fun `media segments are recognised while playlists and files are not`() {
+        assertTrue(StreamItem.isMediaSegment("https://cdn.example.com/v/url_2/seg_1.ts"))
+        assertTrue(StreamItem.isMediaSegment("https://cdn.example.com/media/segment_1.ts?token=abc"))
+        assertFalse(StreamItem.isMediaSegment("https://cdn.example.com/v/master.m3u8"))
+        assertFalse(StreamItem.isMediaSegment("https://cdn.example.com/v/movie.mp4"))
+    }
+
+    @Test fun `media playlist is told apart from master playlist`() {
+        assertTrue(StreamItem.isMediaPlaylist("#EXTM3U\n#EXTINF:10.0,\nseg1.ts\n"))
+        assertFalse(StreamItem.isMediaPlaylist("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n"))
     }
 }

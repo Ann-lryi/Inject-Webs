@@ -91,6 +91,21 @@ data class StreamItem(
             )
         }
 
+        /**
+         * True when [url] looks like one media chunk of an HLS stream (".ts", "/segment…",
+         * "segment_N") rather than a playlist or a standalone media file. One video is made of
+         * hundreds of chunks, so chunks must not be listed as hundreds of separate streams.
+         */
+        fun isMediaSegment(url: String): Boolean {
+            val l = url.lowercase()
+            val path = runCatching { java.net.URL(l).path }.getOrDefault(l)
+            return path.endsWith(".ts") || path.contains("/segment") || l.contains("segment_")
+        }
+
+        /** True when an HLS playlist body lists media chunks (#EXTINF) instead of variant streams. */
+        fun isMediaPlaylist(body: String): Boolean =
+            body.contains("#EXTINF", ignoreCase = true)
+
         fun detectType(url: String): StreamType? {
             if (url.isBlank()) return null
             
@@ -126,7 +141,7 @@ data class StreamItem(
             // like "/video/" or "videos/...com" previously misclassified arbitrary
             // REST/CDN URLs (tracking, thumbnails, APIs).
             val hasManifestWord = listOf("manifest", "master", "playlist", "chunklist").any { l.contains(it) }
-            val isSegment = path.endsWith(".ts") || path.contains("/segment") || l.contains("segment_")
+            val isSegment = isMediaSegment(url)
             val hasStreamWord = l.contains("stream") || l.contains("bitrate")
             val hasToken = l.contains("token") || l.contains("sign=")
             val isHttp = l.startsWith("http")

@@ -201,6 +201,7 @@ class StreamDetector(private val context: Context? = null) {
             addStream(StreamItem(url = manifestUrl, type = streamType, source = source, referer = pageUrl))
         }
 
+        val isMediaPlaylist = StreamItem.isMediaPlaylist(manifestBody)
         var pendingVariantAttrs: Map<String, String>? = null
         manifestBody.lineSequence()
             .map { it.trim() }
@@ -218,6 +219,12 @@ class StreamDetector(private val context: Context? = null) {
                         }
                     }
                     !line.startsWith("#") -> {
+                        // Media playlist: every non-comment line is a media chunk of ONE video.
+                        // Reporting each chunk as a stream/request floods the UI (hundreds per video).
+                        if (isMediaPlaylist) {
+                            pendingVariantAttrs = null
+                            return@forEach
+                        }
                         val resolved = resolveUrl(base, line)
                         val childType = StreamItem.detectType(resolved)
                         val variantAttrs = pendingVariantAttrs
@@ -389,7 +396,19 @@ class StreamDetector(private val context: Context? = null) {
         } catch (_: Exception) { url }
     }
 
+    private fun StreamType.isPlaylistType() =
+        this == StreamType.HLS || this == StreamType.M3U9 || this == StreamType.DASH
+
     @Synchronized private fun addStream(item: StreamItem) {
+        if (StreamItem.isMediaSegment(item.url)) {
+            // Once a playlist is known, individual chunks are noise; they stay visible in the
+            // Network tab. A chunk is only listed on its own when no playlist was ever seen
+            // (token-signed endpoints without a recognisable manifest URL).
+            if (_streams.any { it.type.isPlaylistType() && !StreamItem.isMediaSegment(it.url) }) return
+        } else if (item.type.isPlaylistType()) {
+            // Playlist arrived after some chunks were already listed: drop those chunks.
+            _streams.removeAll { it.type.isPlaylistType() && StreamItem.isMediaSegment(it.url) }
+        }
         val existingIndex = _streams.indexOfFirst { it.url == item.url }
         if (existingIndex >= 0) {
             val existing = _streams[existingIndex]
