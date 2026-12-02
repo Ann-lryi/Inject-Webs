@@ -3,11 +3,14 @@ name: Build Debug APK
 on:
   push:
     branches: [main, master]
+    tags: ['v*']
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # needed only to create a GitHub Release on tag pushes
 
     steps:
       - name: Checkout
@@ -75,3 +78,13 @@ jobs:
           name: StreamBrowser-debug
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
+
+      # Runs only when a tag like v1.0.0 is pushed: creates the Release and attaches the APK.
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --generate-notes --prerelease \
+            --title "StreamBrowser $GITHUB_REF_NAME"
+          gh release upload "$GITHUB_REF_NAME" app/build/outputs/apk/debug/*.apk
